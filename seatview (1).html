@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3D seat view · bookingformyshow</title>
+<meta name="claude:search" content="An interactive 3D seat-selection page for a ticket booking site. Visitors orbit a cinema, theatre, concert arena or football stadium, hover sections for prices, fly into a section, pick a seat and see the view from that seat before adding it to a basket. Dark night-venue look with mint seats and gold highlights, like an immersive stadium seat map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,200..800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#06080c;--ink:#eef3f6;--mute:#8d9aa6;--acc:#3ddc97;--gold:#f84464;--glass:rgba(9,12,17,.74);--line:rgba(255,255,255,.1)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 "DM Sans",system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<style>
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#c.pt{cursor:pointer}
+#top{position:fixed;left:0;right:0;top:0;display:flex;align-items:center;gap:20px;padding:16px 22px;background:linear-gradient(#06080cdd,#06080c00);z-index:3}
+.brand{display:flex;align-items:baseline;gap:10px;white-space:nowrap}
+.brand{color:inherit;text-decoration:none}.brand b{font:800 20px 'Bricolage Grotesque',sans-serif;letter-spacing:-.02em}.brand b i{font-style:normal;color:var(--gold)}.brand small{font-size:10px;font-weight:600;border:1px solid var(--line);border-radius:6px;padding:1px 5px;color:var(--mute)}
+.brand span{color:var(--mute);font-size:13px;border-left:1px solid var(--line);padding-left:10px}
+#tabs{display:flex;gap:4px;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:999px;padding:4px;overflow-x:auto;scrollbar-width:none}
+#tabs button{padding:8px 16px;border-radius:999px;font-weight:600;font-size:14px;color:var(--mute);white-space:nowrap;min-height:36px}
+#tabs button[aria-pressed=true]{background:var(--ink);color:#06080c}
+.ev{margin-left:auto;text-align:right;white-space:nowrap}
+#evT{font-weight:600;font-size:14px}
+#evT i{display:inline-block;width:3px;height:11px;background:var(--gold);margin-right:7px;font-style:normal}
+#evS{color:var(--mute);font-size:12.5px}
+#bk{display:flex;align-items:center;gap:8px;padding:9px 14px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid var(--line);font-weight:600;min-height:40px;white-space:nowrap}
+#bk svg{width:18px;height:18px}
+#bkN{background:var(--gold);color:#fff;border-radius:999px;padding:0 7px;font-size:12px;line-height:18px}
+@media(max-width:900px){.ev{display:none}#bk{margin-left:auto}#top{gap:10px;padding:12px}}
+@media(max-width:560px){.brand span{display:none}#tabs button{padding:8px 11px}#bkT{display:none}}
+</style>
+<header id="top">
+  <a class="brand" href="index.html"><b>bookingfor<i>my</i>show</b><span>3D seat view</span></a>
+  <nav id="tabs" aria-label="Category">
+    <button data-v="movies">Movies</button><button data-v="shows">Shows</button><button data-v="events">Events</button><button data-v="sports">Sports</button>
+  </nav>
+  <div class="ev"><div id="evT"></div><div id="evS"></div></div>
+  <button id="bk" aria-label="Basket"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v12" stroke-dasharray="2 2"/></svg><span id="bkT">Basket</span><span id="bkN">0</span></button>
+</header>
+
+<style>
+#tip{position:fixed;left:0;top:0;transform:translate(-50%,-100%);pointer-events:none;text-align:center;opacity:0;transition:opacity .15s;z-index:2;text-shadow:0 2px 10px #000}
+#tip.on{opacity:1}
+#tip b{display:block;font:800 30px/1 'Bricolage Grotesque',sans-serif}
+#tip small{display:block;color:#cfe;font-size:11px;letter-spacing:.08em;text-transform:uppercase;margin-top:4px}
+#tip span{display:block;font-size:13px;margin-top:2px}
+#tip span em{font-style:normal;color:var(--acc);font-weight:600}
+#drawer{position:fixed;right:16px;top:70px;width:min(360px,calc(100% - 32px));background:#0d1117f2;border:1px solid var(--line);border-radius:16px;padding:16px;z-index:4;display:none;box-shadow:0 20px 60px #000a}
+#drawer.on{display:block}
+#drawer h3{margin:0 0 10px;font:700 16px 'Bricolage Grotesque',sans-serif}
+#dl{list-style:none;margin:0;padding:0;max-height:46vh;overflow:auto}
+#dl li{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+#dl li div{flex:1}
+#dl li small{display:block;color:var(--mute);font-size:12.5px}
+#dl li button{width:32px;height:32px;border-radius:8px;background:rgba(255,255,255,.07)}
+.dt{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-weight:600}
+.pri{background:var(--gold);color:#fff;font-weight:700;border-radius:12px;padding:12px 18px;min-height:44px;white-space:nowrap}
+.pri:disabled{opacity:.4;cursor:default}
+.sec{background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:12px;padding:11px 16px;min-height:44px;font-weight:600;white-space:nowrap}
+</style>
+<div id="tip"><b></b><small></small><span></span></div>
+<aside id="drawer" aria-label="Basket contents"><h3>Your basket</h3><ul id="dl"></ul><div class="dt"><span id="dTot"></span><button class="pri" id="co">Checkout</button></div></aside>
+
+<style>
+#bar{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:center;gap:18px;padding:18px 22px;background:linear-gradient(#06080c00,#06080cee 45%);z-index:3}
+#info{display:flex;align-items:center;gap:14px}
+#bL{font:800 clamp(28px,4vw,44px)/1 'Bricolage Grotesque',sans-serif;white-space:nowrap}
+#bN{font-size:12px;letter-spacing:.08em;text-transform:uppercase;font-weight:600}
+#bS{color:var(--mute);font-size:13.5px}
+#bS em{font-style:normal;color:var(--acc);font-weight:600}
+#mid{margin-left:auto;text-align:right;color:var(--mute);font-size:13px}
+#legend{display:none;gap:14px;justify-content:flex-end;margin-bottom:4px}
+#legend.on{display:flex}
+#legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.act{display:flex;gap:10px}
+#back[hidden],#go[hidden]{display:none}
+@media(max-width:760px){#bar{flex-wrap:wrap;gap:10px;padding:14px}#mid{order:-1;width:100%;text-align:left;margin:0}#legend{justify-content:flex-start}.act{margin-left:auto}}
+#fade{position:fixed;inset:0;background:var(--bg);opacity:1;pointer-events:none;transition:opacity .45s;z-index:5;display:grid;place-items:center;color:var(--mute);font-size:14px}
+#fade.off{opacity:0}
+.embed #top{display:none}.embed #toast{top:18px}.embed #fade{background:#0b0907}
+#toast{position:fixed;left:50%;top:84px;transform:translate(-50%,-10px);background:#0d1117f2;border:1px solid var(--line);padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;transition:.25s;z-index:6;pointer-events:none;white-space:nowrap}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+</style>
+<footer id="bar">
+  <button class="sec" id="back" hidden>‹ All sections</button>
+  <div id="info"><div id="bL"></div><div><div id="bN"></div><div id="bS"></div></div></div>
+  <div id="mid"><div id="legend"><span><i style="background:var(--acc)"></i>Available</span><span><i style="background:#2a313b"></i>Taken</span><span><i style="background:var(--gold)"></i>Yours</span></div><div id="hint"></div></div>
+  <div class="act"><button class="sec" id="best" hidden>Best available</button><button class="pri" id="go" hidden></button><button class="pri" id="cont" hidden>Continue</button></div>
+</footer>
+<div id="fade">Setting the stage…</div>
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+/* ============ CONFIG — change brand + currency here ============ */
+const CFG={cur:'₹'};
+/* Embed config: seatview.html?embed=1&v=theatre&qty=2&t=Title&s=Sub&venue=Venue&base=450 */
+const Q=new URLSearchParams(location.search),EMBED=Q.get('embed')==='1';
+const CONF={v:Q.get('v')||'',t:Q.get('t')||'',s:Q.get('s')||'',venue:Q.get('venue')||'',city:Q.get('city')||'Hyderabad',tag:(Q.get('tag')||'').toUpperCase(),
+  base:+Q.get('base')||0,rp:+Q.get('rp')||0,qty:Math.max(1,Math.min(10,+Q.get('qty')||1)),c0:Q.get('c0')||'',c1:Q.get('c1')||'',
+  sold:new Set((Q.get('sold')||'').split(',').filter(Boolean).map(Number)),sel:(Q.get('sel')||'').split(',').filter(Boolean)};
+if(EMBED)document.body.classList.add('embed');
+const evOf=d=>EMBED&&CONF.t?{t:CONF.t,s:CONF.s||d.s,venue:CONF.venue||d.venue}:d;
+
+const $=s=>document.querySelector(s), TAU=Math.PI*2, V3=THREE.Vector3;
+const col=h=>new THREE.Color(h).convertSRGBToLinear();
+const money=n=>CFG.cur+Math.round(n).toLocaleString('en-IN');
+const hash=(x,y)=>{const s=Math.sin(x*127.1+y*311.7)*43758.5453;return s-Math.floor(s)};
+const vnoise=(x,y)=>{const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);
+  const a=hash(xi,yi),b=hash(xi+1,yi),c=hash(xi,yi+1),d=hash(xi+1,yi+1);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v};
+const se=(t,a,b,n)=>{const c=Math.cos(t),s=Math.sin(t);return[a*Math.sign(c)*Math.abs(c)**(2/n),b*Math.sign(s)*Math.abs(s)**(2/n)]};
+const r50=x=>Math.round(x/50)*50;
+const letters=i=>String.fromCharCode(65+i);
+
+/* ---------- renderer ---------- */
+const cv=$('#c')||(()=>{const c=document.createElement('canvas');c.id='c';document.body.prepend(c);return c})();
+const R=new THREE.WebGLRenderer({canvas:cv,antialias:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));
+R.outputEncoding=THREE.sRGBEncoding;R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.15;
+const scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(50,1,.1,2500);
+function resize(){R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+
+/* ---------- textures ---------- */
+function canvasTex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');if(draw)draw(g,w,h);
+  const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;t.userData={g,w,h};return t}
+const glowTex=canvasTex(128,128,(g,w)=>{const r=g.createRadialGradient(64,64,0,64,64,64);r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.18,'rgba(255,255,255,.55)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,w,w)});
+function ledTex(items,accent){
+  return canvasTex(2048,64,(g,w,h)=>{g.fillStyle='#040507';g.fillRect(0,0,w,h);g.font='700 30px "Bricolage Grotesque", sans-serif';g.textBaseline='middle';
+    let x=20,i=0;while(x<w){const s=items[i++%items.length];g.fillStyle='#fff3d6';g.fillText(s,x,h/2+1);x+=g.measureText(s).width+26;g.fillStyle=accent;g.fillRect(x-16,h/2-3,6,6);}
+  });
+}
+
+/* ---------- geometry helpers ---------- */
+function geo(pos,idx,uv){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));if(uv)g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();return g}
+// stepped seating terraces along an edge curve: edge(d,s)->[x,z]
+function stepped(edge,D,Y,segs,base=0){
+  const pos=[],idx=[];let vi=0;
+  const band=(d0,y0,d1,y1)=>{const st=vi;for(let k=0;k<=segs;k++){const s=k/segs,a=edge(d0,s),b=edge(d1,s);pos.push(a[0],y0,a[1],b[0],y1,b[1]);vi+=2}
+    for(let k=0;k<segs;k++){const a=st+k*2;idx.push(a,a+1,a+2,a+1,a+3,a+2)}};
+  band(D[0],base,D[0],Y[0]);
+  for(let i=0;i<Y.length;i++){band(D[i],Y[i],D[i+1],Y[i]);band(D[i+1],Y[i],D[i+1],i<Y.length-1?Y[i+1]:base)}
+  return geo(pos,idx);
+}
+function flat(edge,d0,d1,y,segs){const pos=[],idx=[];for(let k=0;k<=segs;k++){const s=k/segs,a=edge(d0,s),b=edge(d1,s);pos.push(a[0],y,a[1],b[0],y,b[1])}
+  for(let k=0;k<segs;k++){const a=k*2;idx.push(a,a+1,a+2,a+1,a+3,a+2)}return geo(pos,idx)}
+function strip(edge,d,y0,y1,segs,uvLen){const pos=[],uv=[],idx=[];let L=0,prev=null;
+  for(let k=0;k<=segs;k++){const p=edge(d,k/segs);if(prev)L+=Math.hypot(p[0]-prev[0],p[1]-prev[1]);prev=p;pos.push(p[0],y0,p[1],p[0],y1,p[1]);uv.push(L/uvLen,0,L/uvLen,1)}
+  for(let k=0;k<segs;k++){const a=k*2;idx.push(a,a+1,a+2,a+1,a+3,a+2)}return geo(pos,idx,uv)}
+const std=(h,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:col(h),roughness:.9,metalness:0,side:THREE.DoubleSide},o));
+function box(g,w,h,d,x,y,z,m){const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);g.add(b);return b}
+function glowPts(g,pts,color,size,op=1){const gg=new THREE.BufferGeometry();gg.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
+  const p=new THREE.Points(gg,new THREE.PointsMaterial({map:glowTex,color:col(color),size,transparent:true,opacity:op,blending:THREE.AdditiveBlending,depthWrite:false,sizeAttenuation:true}));g.add(p);return p}
+
+/* ---------- seats (one instanced mesh per venue) ---------- */
+function chairGeo(){const parts=[[.46,.09,.44,0,.44,.03],[.46,.5,.08,0,.72,-.19],[.05,.18,.4,-.25,.55,0],[.05,.18,.4,.25,.55,0],[.1,.4,.1,0,.2,0]];
+  const P=[],N=[];for(const[w,h,d,x,y,z]of parts){const b=new THREE.BoxGeometry(w,h,d).toNonIndexed();b.translate(x,y,z);P.push(...b.attributes.position.array);N.push(...b.attributes.normal.array)}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));return g}
+function seatMesh(seats){
+  const n=seats.length,g=chairGeo();
+  const ca=new THREE.InstancedBufferAttribute(new Float32Array(n*3),3),ga=new THREE.InstancedBufferAttribute(new Float32Array(n),1);
+  g.setAttribute('aCol',ca);g.setAttribute('aGlow',ga);
+  const m=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.65,metalness:.05});
+  m.onBeforeCompile=sh=>{
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 aCol;attribute float aGlow;varying vec3 vC;varying float vG;').replace('#include <begin_vertex>','#include <begin_vertex>\nvC=aCol;vG=aGlow;');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vC;varying float vG;').replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=vC;').replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vC*vG;');
+  };
+  const im=new THREE.InstancedMesh(g,m,n);im.frustumCulled=false;
+  const d=new THREE.Object3D();
+  seats.forEach((s,i)=>{d.position.copy(s.p);d.rotation.set(0,s.yaw,0);const k=s.sc||1;d.scale.set(k*(s.sx||1),k,k*(s.sz||1));d.updateMatrix();im.setMatrixAt(i,d.matrix);s.c=s.p.clone().add(new V3(0,.55*k,0))});
+  return{im,ca,ga};
+}
+function addSeat(seats,S,si,o){const s=Object.assign({sec:si,taken:false},o);seats.push(s);S[si].seats.push(seats.length-1);return s}
+function finalize(seats,sections){
+  for(const S of sections){
+    if(S.zone)continue;
+    const c=new V3(),n=new V3();let free=0;
+    for(const i of S.seats){const s=seats[i];c.add(s.p);n.x+=Math.sin(s.yaw);n.z+=Math.cos(s.yaw);if(s.price==null)s.price=S.price;if(!s.taken)free++}
+    c.divideScalar(S.seats.length);c.y+=.6;n.normalize();S.c=c;S.n=n;S.free=free;S.total=S.seats.length;
+  }
+}
+function takenFn(seed,rate){return(r,j)=>vnoise(r*.5+seed*9.7,j*.23+seed*3.1)*.75+hash(j+seed,r)*.25<rate}
+
+/* ---------- parking (stadium / arena exterior) ---------- */
+function parking(g,inside,Rmax,seed){
+  const P=[],pal=[0x8a9099,0x2b2f36,0xb8bcc2,0x6b1e22,0x1d3a5f,0xd9d9d9,0x444b55,0x7a6a4f].map(col);
+  const lamps=[];
+  for(let x=-Rmax;x<=Rmax;x+=2.7){const cx=Math.round(x/2.7);if(cx%7===0)continue;
+    for(let z=-Rmax;z<=Rmax;z+=5.6){const cz=Math.round(z/5.6);if(cz%3===0){if(cx%14===3)lamps.push(x,7,z);continue}
+      if(x*x+z*z>Rmax*Rmax||inside(x,z))continue;if(hash(cx+seed,cz)>.7)continue;P.push([x,z,cx,cz])}}
+  const m=new THREE.InstancedMesh(new THREE.BoxGeometry(1.9,1.35,4.3),new THREE.MeshLambertMaterial({color:0xffffff}),P.length);
+  const d=new THREE.Object3D();
+  P.forEach(([x,z,cx,cz],i)=>{d.position.set(x,.68,z);d.rotation.y=(hash(cx,cz)-.5)*.12;d.updateMatrix();m.setMatrixAt(i,d.matrix);m.setColorAt(i,pal[Math.floor(hash(cz,cx+seed)*pal.length)])});
+  g.add(m);glowPts(g,lamps,0xffd9a0,5,.9);
+}
+
+/* =================================================================
+   Venue builders — each returns {group, seats, sections, focus, ...}
+   ================================================================= */
+function bowl(g,seats,sections,o){
+  const edge=(d,s)=>se(s*TAU,o.A+d,o.B+d,o.N),mat=std(o.concrete),aisle=std(o.concrete+0x0a0a0a);
+  o.tiers.forEach((T,ti)=>{
+    const D=[],Y=[];for(let r=0;r<=T.rows;r++)D.push(T.d0+r*T.depth);for(let r=0;r<T.rows;r++)Y.push(T.y0+r*T.rise);
+    g.add(new THREE.Mesh(stepped(edge,D,Y,o.segs,T.base||0),mat));
+    if(T.base)g.add(new THREE.Mesh(flat(edge,D[0],D[T.rows],T.base,o.segs),mat));
+    T.D=D;T.Y=Y;
+    const map=new Map(),cnt=new Map();
+    for(let r=0;r<T.rows;r++){
+      const d=(D[r]+D[r+1])/2-.12,y=Y[r],K=1600,cum=new Float32Array(K+1),pts=[edge(d,0)];let L=0;
+      for(let k=1;k<=K;k++){const p=edge(d,k/K),q=pts[k-1];L+=Math.hypot(p[0]-q[0],p[1]-q[1]);cum[k]=L;pts.push(p)}
+      const n=Math.floor(L/o.sp);let k=0;
+      for(let j=0;j<n;j++){
+        const s=(j+.5)*L/n;while(k<K-1&&cum[k+1]<s)k++;
+        const fr=(s-cum[k])/(cum[k+1]-cum[k]),p0=pts[k],p1=pts[k+1];
+        const x=p0[0]+(p1[0]-p0[0])*fr,z=p0[1]+(p1[1]-p0[1])*fr,tx=p1[0]-p0[0],tz=p1[1]-p0[1];
+        const f0=s/L;if(o.exclude&&o.exclude(f0))continue;
+        const q=((f0+.5/T.secs)%1)*T.secs,si=Math.floor(q),fb=q-si;
+        if(Math.min(fb,1-fb)*L/T.secs<.65)continue;
+        if(!map.has(si)){map.set(si,sections.length);sections.push({seats:[],tier:ti,raw:si})}
+        const S=map.get(si),key=S+':'+r,num=(cnt.get(key)||0)+1;cnt.set(key,num);
+        let base=col(o.seat).multiplyScalar(.82+hash(j,r)*.3);
+        if(o.mask&&o.mask.tier===ti){const u=(f0-o.mask.f0)/(o.mask.f1-o.mask.f0),v=1-(r+.5)/T.rows;if(u>0&&u<1&&o.mask.at(u,v))base=col(0xe9f1f2)}
+        addSeat(seats,sections,S,{p:new V3(x,y,z),yaw:Math.atan2(-tz,tx),row:r,rowL:letters(r),num,base,taken:takenFn(si*3+ti*50+o.seed,.25+.5*hash(si,ti+o.seed))(r,j)});
+      }
+    }
+    // label + price per section, in ring order
+    [...map.entries()].sort((a,b)=>a[0]-b[0]).forEach(([si,idx],k)=>{
+      const S=sections[idx];let cx=0,cz=0;for(const i of S.seats){cx+=seats[i].p.x;cz+=seats[i].p.z}cx/=S.seats.length;cz/=S.seats.length;
+      S.label=String(T.prefix*100+k+1);S.name=o.name(cx,cz)+' · '+T.tierName;
+      const pc=o.priceShape(cx,cz);S.price=r50(T.pLo+(T.pHi-T.pLo)*pc);
+    });
+  });
+  return edge;
+}
+
+/* ---------- SPORTS: football stadium or cricket ground ---------- */
+function buildSports(kind){
+  const CR=kind==='cricket',g=new THREE.Group(),seats=[],sections=[],A=CR?60:44,B=CR?54:31,N=CR?2.3:4.2;
+  scene.background=col(0x070a10);scene.fog=new THREE.FogExp2(col(0x070a10),CR?.0028:.0036);
+  g.add(new THREE.HemisphereLight(col(0x9fb6d0),col(0x0b0e13),.55));
+  const dl=new THREE.DirectionalLight(0xffffff,1.1);dl.position.set(30,120,50);g.add(dl);
+  const dl2=new THREE.DirectionalLight(col(0xbfd8ff),.45);dl2.position.set(-40,80,-60);g.add(dl2);
+  const gr=new THREE.Mesh(new THREE.PlaneGeometry(1600,1600),std(0x0b0f15));gr.rotation.x=-Math.PI/2;g.add(gr);
+  if(CR){
+    const ft=canvasTex(1024,1024,(c,w)=>{c.fillStyle='#24682b';c.fillRect(0,0,w,w);c.save();c.beginPath();c.ellipse(w/2,w/2,w*.49,w*.49,0,0,TAU);c.clip();
+      for(let i=0;i<20;i++){c.fillStyle=i%2?'#2f8a36':'#2a7d31';c.fillRect(i*w/20,0,w/20+1,w)}c.restore();
+      c.strokeStyle='rgba(255,255,255,.9)';c.lineWidth=5;c.beginPath();c.ellipse(w/2,w/2,w*.47,w*.47,0,0,TAU);c.stroke();
+      c.setLineDash([10,10]);c.lineWidth=3;c.beginPath();c.ellipse(w/2,w/2,w*.25,w*.21,0,0,TAU);c.stroke();c.setLineDash([]);
+      c.fillStyle='#c9a46a';c.fillRect(w/2-90,w/2-15,180,30);c.fillStyle='#b48d55';c.fillRect(w/2-90,w/2-6,180,12);
+      c.strokeStyle='#fff';c.lineWidth=2;for(const sx of[-1,1]){c.beginPath();c.moveTo(w/2+sx*72,w/2-22);c.lineTo(w/2+sx*72,w/2+22);c.stroke();c.fillStyle='#fff';c.fillRect(w/2+sx*84-2,w/2-6,4,12)}});
+    const field=new THREE.Mesh(new THREE.PlaneGeometry(2*A+4,2*B+4),new THREE.MeshStandardMaterial({map:ft,emissiveMap:ft,emissive:col(0x9ab09a),roughness:1}));
+    field.rotation.x=-Math.PI/2;field.position.y=.03;g.add(field);
+    const wm=std(0xf2f2f2,{emissive:col(0x555555)});for(const sx of[1,-1])box(g,1,7,18,sx*(A-2.5),3.5,0,wm);
+    const sm=std(0xdddddd,{metalness:.5});for(const sx of[1,-1])for(const k of[-1,0,1])box(g,.08,.72,.08,sx*10.06,.36,k*.11,sm);
+  }else{
+    const surround=new THREE.Mesh(new THREE.PlaneGeometry(100,74),std(0x1d4d27));surround.rotation.x=-Math.PI/2;surround.position.y=.02;g.add(surround);
+    const pt=canvasTex(1050,680,(c,w,h)=>{for(let i=0;i<14;i++){c.fillStyle=i%2?'#2f8a36':'#2a7b31';c.fillRect(i*w/14,0,w/14+1,h)}
+      c.strokeStyle='rgba(255,255,255,.92)';c.lineWidth=4;const m=30;c.strokeRect(m,m,w-2*m,h-2*m);c.beginPath();c.moveTo(w/2,m);c.lineTo(w/2,h-m);c.stroke();
+      c.beginPath();c.arc(w/2,h/2,88,0,TAU);c.stroke();c.fillStyle='#fff';c.beginPath();c.arc(w/2,h/2,5,0,TAU);c.fill();
+      for(const s of[1,-1]){c.strokeRect(s>0?m:w-m-160,h/2-200,160,400);c.strokeRect(s>0?m:w-m-55,h/2-90,55,180);c.beginPath();c.arc(s>0?m+110:w-m-110,h/2,5,0,TAU);c.fill();
+        c.beginPath();c.arc(s>0?m+110:w-m-110,h/2,88,s>0?-.93:Math.PI-.93,s>0?.93:Math.PI+.93);c.stroke()}});
+    const pitch=new THREE.Mesh(new THREE.PlaneGeometry(76,49),new THREE.MeshStandardMaterial({map:pt,emissiveMap:pt,emissive:col(0x9ab09a),roughness:1}));
+    pitch.rotation.x=-Math.PI/2;pitch.position.y=.04;g.add(pitch);
+    const wm=std(0xffffff,{emissive:col(0x666666)});
+    for(const s of[1,-1]){box(g,.15,2.4,7.3,s*35.6,1.2,0,wm);box(g,.2,.15,7.3,s*35.6,2.4,0,wm)}
+  }
+  // brand mask in upper tier seats
+  const mk=document.createElement('canvas');mk.width=900;mk.height=90;const mg=mk.getContext('2d');mg.fillStyle='#fff';mg.font='800 92px "Bricolage Grotesque", sans-serif';mg.textBaseline='middle';mg.textAlign='center';
+  mg.letterSpacing='14px';mg.fillText(CONF.city.toUpperCase(),450,48);const md=mg.getImageData(0,0,900,90).data;
+  const edge=bowl(g,seats,sections,{A,B,N,segs:420,sp:.78,seed:1,concrete:0x23272e,seat:0x1d7f86,
+    mask:{tier:1,f0:.6,f1:.9,at:(u,v)=>md[(Math.floor(v*89)*900+Math.floor(u*899))*4+3]>110},
+    name:CR?((x,z)=>Math.abs(x)/A>Math.abs(z)/B*1.05?(x>0?'Pavilion End':'North End'):(z>0?'East Stand':'West Stand'))
+      :((x,z)=>Math.abs(x)/A>Math.abs(z)/B*1.05?(x>0?'Rockfort End':'Lakeview End'):(z>0?'Deccan Stand':'Monsoon Stand')),
+    priceShape:CR?((x,z)=>Math.min(1,Math.max(0,.55+.45*x/(A+8)))):((x,z)=>Math.max(0,1-Math.abs(x)/(A+6))**1.2),
+    tiers:[{d0:0,rows:14,depth:.85,y0:1.3,rise:.42,secs:24,prefix:1,tierName:'Lower tier',pLo:900,pHi:2600},
+           {d0:10.2,rows:12,depth:.9,y0:11.3,rise:.56,secs:24,prefix:2,tierName:'Upper tier',pLo:600,pHi:1500,base:8.6}]});
+  // LED ribbons
+  const led=ledTex(EMBED&&CONF.t?['WELCOME TO '+(CONF.venue||CONF.city).toUpperCase(),CONF.t.toUpperCase(),(CONF.s||'').toUpperCase(),'BOOKED ON BOOKINGFORMYSHOW']:['WELCOME TO DECCAN ARENA','MATCHDAY 14','DECCAN FC v COASTAL UNITED','KICK-OFF 19:30','SUPER LEAGUE'],'#e08a2e');
+  led.wrapS=THREE.RepeatWrapping;const lm=new THREE.MeshBasicMaterial({map:led,side:THREE.DoubleSide,toneMapped:false});
+  g.add(new THREE.Mesh(strip(edge,-.03,.15,1.2,420,1.05*32),lm));
+  g.add(new THREE.Mesh(strip(edge,10.1,8.6,10.5,420,1.9*32),lm));
+  // facade, plaza, roads, lights
+  const top=11.3+11*.56;
+  g.add(new THREE.Mesh(strip(edge,21.0,0,top+1.4,300,1),std(0x15181e)));
+  g.add(new THREE.Mesh(strip(edge,21.05,top-3,top-2.4,300,1),new THREE.MeshBasicMaterial({color:col(0xf84464),side:THREE.DoubleSide})));
+  g.add(new THREE.Mesh(flat(edge,21,34,.05,200),std(0x1a1e25)));
+  g.add(new THREE.Mesh(flat(edge,34,43,.06,200),std(0x121419)));
+  const fl=[],lamps=[];for(let i=0;i<28;i++){const p=edge(21.2,i/28);fl.push(p[0],top+2.2,p[1])}for(let i=0;i<70;i++){const p=edge(44,i/70);lamps.push(p[0],6,p[1])}
+  glowPts(g,fl,0xffffff,16,.95);glowPts(g,fl,0xcfe6ff,45,.25);glowPts(g,lamps,0xffcf8a,6);
+  for(let i=0;i<28;i++){const p=edge(21.2,i/28);box(g,3,1.6,.4,p[0],top+2.2,p[1],new THREE.MeshBasicMaterial({color:0xffffff})).lookAt(0,0,0)}
+  parking(g,(x,z)=>(Math.abs(x)/(A+48))**N+(Math.abs(z)/(B+48))**N<1,CR?260:230,3);
+  const ribbonTex=[led];
+  finalize(seats,sections);
+  return{key:CR?'cricket':'sports',g,seats,sections,focus:new V3(0,0,0),eyeH:1.15,
+    ev:evOf({t:'Deccan FC vs Coastal United',s:'Sat 16 Jan 2027 · 19:30 · Deccan Arena',venue:'Deccan Arena'}),
+    ov:{target:new V3(0,4,0),r:CR?205:150,th:.35,ph:.92,rMin:55,rMax:CR?360:280,phMin:.15,phMax:1.35},sv:{dist:15,h:7},
+    tick:(t,dt)=>{for(const x of ribbonTex)x.offset.x=(x.offset.x+dt*.03)%1}};
+}
+
+/* ---------- EVENTS: concert arena ---------- */
+function buildEvents(court){
+  const g=new THREE.Group(),seats=[],sections=[],A=court?24:27,B=court?18:21,N=2.6;
+  scene.background=col(0x07060c);scene.fog=new THREE.FogExp2(col(0x07060c),.0045);
+  g.add(new THREE.HemisphereLight(col(0x8a8fd0),col(0x09080d),.42));
+  const dl=new THREE.DirectionalLight(0xffffff,.55);dl.position.set(20,90,60);g.add(dl);
+  const pl1=new THREE.PointLight(col(0xff3d9a),3,70,1.6),pl2=new THREE.PointLight(col(0x4fe3c1),3,70,1.6);pl1.position.set(-10,12,-12);pl2.position.set(10,12,-12);g.add(pl1,pl2);
+  const gr=new THREE.Mesh(new THREE.PlaneGeometry(1200,1200),std(0x0b0c11));gr.rotation.x=-Math.PI/2;g.add(gr);
+  const fl=new THREE.Mesh(new THREE.PlaneGeometry(58,46),std(0x14161c));fl.rotation.x=-Math.PI/2;fl.position.y=.02;g.add(fl);
+  const edge=bowl(g,seats,sections,{A,B,N,segs:360,sp:.72,seed:5,concrete:0x24252d,seat:0x34506e,
+    exclude:court?null:(f=>Math.abs(f-.75)<.115),
+    name:court?((x,z)=>Math.abs(x)>Math.abs(z)*1.2?(x>0?'East end':'West end'):(z>0?'South side':'North side')):((x,z)=>Math.abs(x)>Math.abs(z)*1.2?(x>0?'East wing':'West wing'):'Front of house'),
+    priceShape:court?((x,z)=>Math.max(0,1-Math.abs(x)/(A+10))):((x,z)=>Math.max(0,Math.min(1,(z+B)/(2*B+12)))*.5+.5*(1-Math.abs(x)/(A+12))),
+    tiers:[{d0:0,rows:12,depth:.85,y0:1.4,rise:.45,secs:20,prefix:1,tierName:'Lower bowl',pLo:2200,pHi:4500},
+           {d0:9.6,rows:10,depth:.9,y0:10.4,rise:.55,secs:20,prefix:2,tierName:'Upper bowl',pLo:1200,pHi:2500,base:8.2}]});
+  if(court)return courtArena(g,seats,sections,edge,court,A,B,N);
+  // stage
+  const sm=std(0x15171d,{roughness:.6});box(g,26,1.8,11,0,.9,-17.5,sm);
+  box(g,26,.12,.15,0,1.8,-12,new THREE.MeshBasicMaterial({color:col(0xf84464)}));
+  const wall=canvasTex(1024,464);const wm=new THREE.MeshBasicMaterial({map:wall,toneMapped:false});
+  const scr=new THREE.Mesh(new THREE.PlaneGeometry(22,10),wm);scr.position.set(0,8,-22.6);g.add(scr);
+  const side=canvasTex(256,340);const sideM=new THREE.MeshBasicMaterial({map:side,toneMapped:false});
+  for(const s of[1,-1]){const w=new THREE.Mesh(new THREE.PlaneGeometry(6,8),sideM);w.position.set(s*16.5,8,-20);w.rotation.y=-s*.35;g.add(w)}
+  const tm=std(0x2b2e36,{metalness:.6,roughness:.4});box(g,28,.6,.6,0,15.5,-13,tm);box(g,28,.6,.6,0,15.5,-22,tm);for(const s of[1,-1]){box(g,.6,15.5,.6,s*13.8,7.75,-13,tm);box(g,.6,.6,9,s*13.8,15.5,-17.5,tm)}
+  // light beams
+  const bm=[],beams=[];const bg=new THREE.CylinderGeometry(.15,3.4,22,24,1,true);bg.translate(0,-11,0);
+  const cols=[0xff3d9a,0x4fe3c1,0xf5c451,0x8f7bff];
+  for(let i=0;i<10;i++){const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,
+      uniforms:{c:{value:col(cols[i%4])}},vertexShader:'varying vec2 vU;void main(){vU=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader:'uniform vec3 c;varying vec2 vU;void main(){gl_FragColor=vec4(c,pow(vU.y,2.2)*.32);}'});
+    const b=new THREE.Mesh(bg,m);b.position.set(-11+i*22/9,15.2,-13.2);g.add(b);beams.push(b)}
+  // GA pit + floor seats
+  const pitMat=std(0x10302b,{emissive:col(0x0b2a24)});
+  const pit=new THREE.Mesh(new THREE.PlaneGeometry(22,8.5),pitMat);pit.rotation.x=-Math.PI/2;pit.position.set(0,.05,-7.6);g.add(pit);
+  const rail=std(0x9aa3ad,{metalness:.7,roughness:.3});box(g,22,1.1,.08,0,.55,-3.35,rail);for(const s of[1,-1])box(g,.08,1.1,8.5,s*11,.55,-7.6,rail);
+  sections.push({label:'GA PIT',name:'General admission · Standing',zone:{x0:-11,x1:11,z0:-11.85,z1:-3.35,y:.05},seats:[],price:3500,cap:1200,free:286,mesh:pit,
+    c:new V3(0,.6,-7.6),n:new V3(0,0,1)});
+  const fs={};['A','B','C'].forEach((L,b)=>{fs[L]=sections.length;sections.push({label:'FLOOR '+L,name:'Floor seating · Block '+L,price:[3200,4200,3200][b],seats:[]})});
+  const focus=new V3(0,4,-17),tk=takenFn(11,.45);
+  for(let r=0;r<13;r++)for(let b=0;b<3;b++)for(let j=0;j<12;j++){
+    const x=(b-1)*8.6+(j-5.5)*.6,z=-1.2+r*.95;
+    addSeat(seats,sections,fs['ABC'[b]],{p:new V3(x,.02,z),yaw:Math.atan2(focus.x-x,focus.z-z),row:r,rowL:letters(r),num:j+1,base:col(0x3a3f48).multiplyScalar(.9+hash(r,j)*.2),taken:tk(r+b*20,j)});
+  }
+  const lamps=[];for(let i=0;i<50;i++){const p=edge(30,i/50);lamps.push(p[0],6,p[1])}glowPts(g,lamps,0xffcf8a,6);
+  g.add(new THREE.Mesh(strip(edge,19,0,17,300,1),std(0x141419)));
+  g.add(new THREE.Mesh(flat(edge,19,30,.05,200),std(0x18191f)));
+  parking(g,(x,z)=>(Math.abs(x)/(A+36))**N+(Math.abs(z)/(B+36))**N<1,170,9);
+  finalize(seats,sections);
+  let fr=0;const HEAD=EMBED&&CONF.t?splitTitle(CONF.t):['AURORA','THE MONSOON TOUR'];
+  return{key:'events',g,seats,sections,focus,eyeH:1.15,standEye:1.65,
+    ev:evOf({t:'AURORA — The Monsoon Tour',s:'Fri 29 Jan 2027 · Doors 18:00 · Skyline Arena',venue:'Skyline Arena'}),
+    ov:{target:new V3(0,3,-3),r:96,th:.3,ph:.9,rMin:35,rMax:200,phMin:.15,phMax:1.35},sv:{dist:12,h:6},
+    tick:(t)=>{
+      beams.forEach((b,i)=>{b.rotation.z=Math.sin(t*.7+i*.9)*.45;b.rotation.x=.35+Math.sin(t*.5+i)*.25});
+      pl1.intensity=2+Math.sin(t*2.1)*1.2;pl2.intensity=2+Math.cos(t*1.7)*1.2;
+      if(fr++%2)return;
+      const c=wall.userData.g,w=1024,h=464;c.fillStyle='#050409';c.fillRect(0,0,w,h);
+      for(let i=0;i<48;i++){const v=(Math.sin(t*3+i*.55)*.5+.5)*(Math.sin(t*1.3+i*.21)*.3+.7);const hh=v*h*.8;
+        c.fillStyle=`hsl(${(300+i*3+t*20)%360},90%,${40+v*20}%)`;c.fillRect(i*w/48+3,h-hh,w/48-6,hh)}
+      c.fillStyle='rgba(5,4,9,.45)';c.fillRect(0,0,w,h);
+      c.fillStyle='#fff';c.textAlign='center';c.font='800 150px "Bricolage Grotesque", sans-serif';c.shadowColor='#ff3d9a';c.shadowBlur=40;fitText(c,HEAD[0],w/2,h/2+20,150,w*.9);
+      c.shadowBlur=0;c.fillStyle='#e08a2e';fitText(c,HEAD[1],w/2,h/2+80,34,w*.85,700);wall.needsUpdate=true;
+      const s=side.userData.g;s.fillStyle=`hsl(${(t*40)%360},70%,20%)`;s.fillRect(0,0,256,340);s.fillStyle='#fff';s.font='800 60px "Bricolage Grotesque", sans-serif';s.textAlign='center';s.fillText('LIVE',128,190);side.needsUpdate=true;
+    }};
+}
+
+function fitText(c,txt,x,y,size,maxW,wt=800){let f=size;do{c.font=wt+' '+f+'px "Bricolage Grotesque", sans-serif';f-=4}while(c.measureText(txt).width>maxW&&f>12);c.textAlign='center';c.fillText(txt,x,y)}
+function splitTitle(t){const m=t.split(/\s*[:—–-]\s+/);return m.length>1?[m[0].toUpperCase(),m.slice(1).join(' · ').toUpperCase()]:[t.toUpperCase(),(CONF.venue||'').toUpperCase()]}
+/* indoor court arena (kabaddi / badminton) */
+function courtArena(g,seats,sections,edge,court,A,B,N){
+  const KB=court==='kabaddi',cw=KB?13:13.4,cd=KB?10:6.1;
+  const ct=canvasTex(1024,1024*cd/cw|0,(c,w,h)=>{c.fillStyle=KB?'#d9822b':'#1f7a4a';c.fillRect(0,0,w,h);c.strokeStyle='#fff';c.lineWidth=6;c.strokeRect(6,6,w-12,h-12);
+    c.beginPath();c.moveTo(w/2,0);c.lineTo(w/2,h);c.stroke();
+    if(KB){c.lineWidth=4;for(const s of[-1,1]){c.beginPath();c.moveTo(w/2+s*w*.27,0);c.lineTo(w/2+s*w*.27,h);c.stroke();c.beginPath();c.moveTo(w/2+s*w*.35,0);c.lineTo(w/2+s*w*.35,h);c.stroke()}}
+    else{c.lineWidth=4;for(const s of[-1,1]){c.beginPath();c.moveTo(w/2+s*w*.148,0);c.lineTo(w/2+s*w*.148,h);c.stroke();c.beginPath();c.moveTo(w/2+s*w*.44,0);c.lineTo(w/2+s*w*.44,h);c.stroke()}
+      c.beginPath();c.moveTo(0,h/2);c.lineTo(w*.352,h/2);c.moveTo(w*.648,h/2);c.lineTo(w,h/2);c.stroke();c.beginPath();c.moveTo(0,h*.075);c.lineTo(w,h*.075);c.moveTo(0,h*.925);c.lineTo(w,h*.925);c.stroke()}});
+  const surround=new THREE.Mesh(new THREE.PlaneGeometry(cw+8,cd+8),std(KB?0x1c3f8a:0x14361f));surround.rotation.x=-Math.PI/2;surround.position.y=.03;g.add(surround);
+  const cm=new THREE.Mesh(new THREE.PlaneGeometry(cw,cd),new THREE.MeshStandardMaterial({map:ct,emissiveMap:ct,emissive:col(0x8a8a8a),roughness:.8}));cm.rotation.x=-Math.PI/2;cm.position.y=.05;g.add(cm);
+  if(!KB){const pm=std(0xdddddd,{metalness:.6});for(const s of[-1,1])box(g,.06,1.55,.06,0,.78,s*(cd/2+.3),pm);box(g,.02,.76,cd+.6,0,1.17,0,new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.35}))}
+  const ids={N:sections.length};sections.push({label:'COURTSIDE N',name:'Courtside · North',price:0,seats:[]});ids.S=sections.length;sections.push({label:'COURTSIDE S',name:'Courtside · South',price:0,seats:[]});
+  const focus=new V3(0,.6,0),tk=takenFn(17,.5);
+  for(const side of['N','S'])for(let r=0;r<3;r++)for(let j=0;j<22;j++){const sg=side==='N'?-1:1,x=(j-10.5)*.62,z=sg*(cd/2+4.2+r*.95);
+    addSeat(seats,sections,ids[side],{p:new V3(x,.02+r*.3,z),yaw:Math.atan2(-x*.2,-z),row:r,rowL:letters(r),num:j+1,base:col(0x3a3f48).multiplyScalar(.9+hash(r,j)*.2),taken:tk(r+(sg>0?9:0),j)})}
+  const lamps=[];for(let i=0;i<50;i++){const p=edge(30,i/50);lamps.push(p[0],6,p[1])}glowPts(g,lamps,0xffcf8a,6);
+  const rig=[];for(let i=0;i<16;i++){const p=edge(-4,i/16);rig.push(p[0],22,p[1])}glowPts(g,rig,0xffffff,12,.9);
+  g.add(new THREE.Mesh(strip(edge,19,0,17,300,1),std(0x141419)));
+  g.add(new THREE.Mesh(flat(edge,19,30,.05,200),std(0x18191f)));
+  const led=ledTex([(CONF.t||'LIVE TONIGHT').toUpperCase(),(CONF.venue||CONF.city).toUpperCase(),(CONF.s||'').toUpperCase()],'#e08a2e');led.wrapS=THREE.RepeatWrapping;
+  g.add(new THREE.Mesh(strip(edge,9.5,7.4,9.3,360,1.9*32),new THREE.MeshBasicMaterial({map:led,side:THREE.DoubleSide,toneMapped:false})));
+  parking(g,(x,z)=>(Math.abs(x)/(A+36))**N+(Math.abs(z)/(B+36))**N<1,170,13);
+  // courtside price = 1.4× best lower-bowl section
+  let top=0;sections.forEach(S=>{if(S.price>top)top=S.price});sections[ids.N].price=sections[ids.S].price=r50(top*1.4);
+  finalize(seats,sections);
+  return{key:court,g,seats,sections,focus,eyeH:1.15,
+    ev:evOf({t:'Pro Kabaddi: Hyderabad',s:'Wed 23 Dec 2026 · Gachibowli Indoor Stadium',venue:'Gachibowli Indoor Stadium'}),
+    ov:{target:new V3(0,2,0),r:80,th:.4,ph:.9,rMin:28,rMax:170,phMin:.15,phMax:1.35},sv:{dist:11,h:5.5},
+    tick:(t,dt)=>{led.offset.x=(led.offset.x+dt*.03)%1}};
+}
+/* ---------- SHOWS: proscenium theatre ---------- */
+function buildShows(){
+  const g=new THREE.Group(),seats=[],sections=[];
+  scene.background=col(0x0a0507);scene.fog=new THREE.FogExp2(col(0x0a0507),.006);
+  g.add(new THREE.HemisphereLight(col(0xffd8b0),col(0x140808),.4));
+  const sp=new THREE.SpotLight(col(0xfff0d6),3.2,90,.42,.6,1);sp.position.set(0,16,18);sp.target.position.set(0,1,-5);g.add(sp,sp.target);
+  const dl=new THREE.DirectionalLight(col(0xffe2c4),.35);dl.position.set(0,40,30);g.add(dl);
+  const fl=new THREE.Mesh(new THREE.PlaneGeometry(120,120),std(0x150b0d));fl.rotation.x=-Math.PI/2;g.add(fl);
+  // stage, proscenium, curtains, backdrop
+  box(g,22,1.1,9,0,.55,-4.6,std(0x3b2a1e,{roughness:.6}));
+  const gold=std(0xb08d3c,{metalness:.7,roughness:.35});
+  box(g,19,1.6,.9,0,11.1,-1.1,gold);for(const s of[1,-1])box(g,1.3,11.9,.9,s*8.7,5.95,-1.1,gold);
+  const wallM=std(0x2a0d12);box(g,10,20,.6,-14.4,10,-1.6,wallM);box(g,10,20,.6,14.4,10,-1.6,wallM);box(g,19,8.6,.6,0,16.2,-1.6,wallM);
+  const drape=(w,h,x,y,z,amp)=>{const pg=new THREE.PlaneGeometry(w,h,60,1),p=pg.attributes.position;for(let i=0;i<p.count;i++)p.setZ(i,Math.sin(p.getX(i)*7)*amp);pg.computeVertexNormals();
+    const m=new THREE.Mesh(pg,std(0x8e1424,{roughness:.85}));m.position.set(x,y,z);g.add(m)};
+  drape(3.4,9.6,-6.3,5.9,-1.8,.16);drape(3.4,9.6,6.3,5.9,-1.8,.16);drape(16,1.9,0,9.9,-1.7,.12);
+  const bd=canvasTex(1024,576);const bdm=new THREE.Mesh(new THREE.PlaneGeometry(16,9.6),new THREE.MeshBasicMaterial({map:bd,toneMapped:false}));bdm.position.set(0,5.9,-8.9);g.add(bdm);
+  const foot=[];for(let i=0;i<15;i++)foot.push(-10+i*20/14,1.2,-.2);glowPts(g,foot,0xffd59a,1.2);
+  // tiers
+  const O=new V3(0,0,-1);
+  const tiers=[
+    {key:'Stalls',R0:4.8,rows:14,depth:.95,y0:.15,rise:.17,th:52,cut:15,prices:[1800,2400],base:0,blurb:'Closest to the stage'},
+    {key:'Dress circle',R0:17.6,rows:6,depth:1,y0:4.7,rise:.48,th:58,cut:18,prices:[1500,2000],base:3.4,blurb:'Elevated, full-stage view'},
+    {key:'Balcony',R0:24.2,rows:6,depth:1,y0:9.5,rise:.52,th:54,cut:18,prices:[700,950],base:8.3,blurb:'Best value, top of the house'}];
+  const focus=new V3(0,2.2,-4.5);
+  tiers.forEach((T,ti)=>{
+    const tm=T.th*Math.PI/180,edge=(d,s)=>{const a=-tm-.06+(2*tm+.12)*s,R=T.R0+d;return[R*Math.sin(a),O.z+R*Math.cos(a)]};
+    const D=[],Y=[];for(let r=0;r<=T.rows;r++)D.push(r*T.depth-.5);for(let r=0;r<T.rows;r++)Y.push(T.y0+r*T.rise);
+    g.add(new THREE.Mesh(stepped(edge,D,Y,120,T.base),std(0x2a1216)));
+    if(T.base){g.add(new THREE.Mesh(flat(edge,D[0],D[T.rows],T.base,120),std(0x1c0b0e)));
+      g.add(new THREE.Mesh(strip(edge,D[0]-.05,T.base,Y[0]+.85,120,1),std(0x4a1520,{roughness:.6})));
+      g.add(new THREE.Mesh(strip(edge,D[0]-.08,Y[0]+.7,Y[0]+.82,120,1),new THREE.MeshBasicMaterial({color:col(0xffc98a),side:THREE.DoubleSide})))}
+    const ids={};['Left','Centre','Right'].forEach((b,k)=>{ids[b]=sections.length;sections.push({label:T.key+(k===1?' C':k?' R':' L'),name:T.key+' · '+b+' block',price:T.prices[k===1?1:0],seats:[],tier:ti})});
+    const tk=takenFn(ti*7+2,.5);const cut=T.cut*Math.PI/180;const cnt={};
+    for(let r=0;r<T.rows;r++){const R=T.R0+(D[r]+D[r+1])/2+.5-.1,n=Math.floor(2*tm*R/.56);
+      for(let j=0;j<n;j++){const a=-tm+(j+.5)*2*tm/n;if(Math.abs(R*(Math.abs(a)-cut))<.6)continue;
+        const b=a<-cut?'Left':a>cut?'Right':'Centre',x=R*Math.sin(a),z=O.z+R*Math.cos(a),k=b+r;cnt[k]=(cnt[k]||0)+1;
+        addSeat(seats,sections,ids[b],{p:new V3(x,Y[r],z),yaw:Math.atan2(focus.x-x,focus.z-z),row:r,rowL:letters(r),num:cnt[k],base:col(0x8c1a2b).multiplyScalar(.85+hash(r,j)*.25),taken:tk(r,j+ti*40)})}}
+  });
+  // walls + chandelier
+  const tw=64*Math.PI/180,wedge=(d,s)=>{const a=-tw+2*tw*s,R=31+d;return[R*Math.sin(a),O.z+R*Math.cos(a)]};
+  g.add(new THREE.Mesh(strip(wedge,0,0,17,80,1),std(0x1d0a0e)));
+  const sc=[];for(let i=0;i<12;i++){const p=wedge(-.3,(i+.5)/12);sc.push(p[0],6.5,p[1],p[0],12.5,p[1])}glowPts(g,sc,0xffc98a,2.2);
+  glowPts(g,[0,17,13],0xffe6b8,9,.8);glowPts(g,[0,17,13],0xffd59a,26,.18);
+  finalize(seats,sections);
+  let fr=0;const TT=EMBED&&CONF.t?CONF.t:'',BRICK=/COMEDY/.test(CONF.tag);
+  return{key:'shows',g,seats,sections,focus,eyeH:1.12,
+    ev:evOf({t:'Raag & Rain — A Musical',s:'Sun 24 Jan 2027 · 19:00 · Rangmanch Theatre',venue:'Rangmanch Theatre'}),
+    ov:{target:new V3(0,3,6),r:46,th:.5,ph:.88,rMin:22,rMax:110,phMin:.2,phMax:1.25},sv:{dist:7,h:2.6},
+    tick:(t)=>{if(fr++%3)return;const c=bd.userData.g,w=1024,h=576;
+      const gr=c.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#0b1236');gr.addColorStop(.7,'#3a1d52');gr.addColorStop(1,'#6b2a4a');c.fillStyle=gr;c.fillRect(0,0,w,h);
+      c.fillStyle='#ffe9c2';c.shadowColor='#ffd59a';c.shadowBlur=60;c.beginPath();c.arc(720,170,70,0,TAU);c.fill();c.shadowBlur=0;
+      c.fillStyle='#120818';c.beginPath();c.moveTo(0,h);for(let x=0;x<=w;x+=32)c.lineTo(x,430-Math.sin(x*.012)*40-Math.sin(x*.05)*12);c.lineTo(w,h);c.fill();
+      c.strokeStyle='rgba(190,210,255,.35)';c.lineWidth=1.5;for(let i=0;i<120;i++){const x=(hash(i,1)*w+t*40)%w,y=(hash(i,2)*h+t*420*(.6+hash(i,3)))%h;c.beginPath();c.moveTo(x,y);c.lineTo(x-5,y+22);c.stroke()}
+      if(BRICK){c.fillStyle='#2a1410';c.fillRect(0,0,w,h);for(let y=0;y<h;y+=32)for(let x=(y/32%2)*40-40;x<w;x+=80){c.fillStyle=`hsl(10,${35+hash(x,y)*15}%,${18+hash(y,x)*8}%)`;c.fillRect(x+2,y+2,76,28)}
+        const sg=c.createRadialGradient(w/2,h*.55,10,w/2,h*.55,w*.45);sg.addColorStop(0,'rgba(255,220,160,.45)');sg.addColorStop(1,'rgba(0,0,0,.6)');c.fillStyle=sg;c.fillRect(0,0,w,h)}
+      if(TT){c.textAlign='center';c.fillStyle=BRICK?'#ff5a7a':'#ffe9c2';c.shadowColor=BRICK?'#f84464':'#ffd59a';c.shadowBlur=BRICK?30:18;fitText(c,TT,w/2,BRICK?h*.42:h*.62,BRICK?84:64,w*.5);c.shadowBlur=0}
+      bd.needsUpdate=true}};
+}
+
+/* ---------- MOVIES: cinema auditorium ---------- */
+function buildMovies(){
+  const g=new THREE.Group(),seats=[],sections=[];
+  scene.background=col(0x05060a);scene.fog=new THREE.FogExp2(col(0x05060a),.006);
+  g.add(new THREE.HemisphereLight(col(0x8090b0),col(0x06070a),.42));
+  const dl=new THREE.DirectionalLight(0xffffff,.25);dl.position.set(10,40,30);g.add(dl);
+  const sl=new THREE.PointLight(col(0x9fc4ff),2.2,70,1.3);sl.position.set(0,5,1);g.add(sl);
+  const gr=new THREE.Mesh(new THREE.PlaneGeometry(200,200),std(0x07080c));gr.rotation.x=-Math.PI/2;g.add(gr);
+  // screen
+  const sc=canvasTex(1024,428);const screen=new THREE.Mesh(new THREE.PlaneGeometry(20,8.37),new THREE.MeshBasicMaterial({map:sc,toneMapped:false}));screen.position.set(0,5.4,-3);g.add(screen);
+  box(g,21.2,9.5,.3,0,5.4,-3.2,std(0x020203));box(g,27.6,1,1.2,0,.5,-2.4,std(0x101218));
+  // rows
+  const SITE=EMBED&&CONF.v==='cinema';
+  const cats=SITE?[{n:'Classic',rows:4,depth:1.05,price:190,col:0x7d1c27,sp:.66,blocks:[6,6]},
+              {n:'Prime',rows:4,depth:1.05,price:290,col:0x8f2433,sp:.66,blocks:[6,6]},
+              {n:'Recliner',rows:2,depth:1.7,price:CONF.rp||450,col:0x3d2c30,sp:.98,blocks:[6,6],sc:1.05,sx:1.55,sz:1.35}]
+            :[{n:'Classic',rows:5,depth:1.02,price:220,col:0x7d1c27,sp:.58,blocks:[6,14,6]},
+              {n:'Prime',rows:7,depth:1.02,price:340,col:0x8f2433,sp:.58,blocks:[6,14,6]},
+              {n:'Recliner',rows:4,depth:1.7,price:650,col:0x3d2c30,sp:.98,blocks:[4,8,4],sc:1.05,sx:1.55,sz:1.35}];
+  const D=[0],Y=[],rowCat=[];cats.forEach((c,ci)=>{for(let r=0;r<c.rows;r++){D.push(D[D.length-1]+c.depth);rowCat.push(ci)}});
+  const recl=rowCat.indexOf(2);for(let r=0;r<rowCat.length;r++)Y.push(r<2?0:(r-1)*.36+(r>=recl?(r-recl+1)*.14:0));
+  const z0=5.5,edge=(d,s)=>[-13.6+27.2*s,z0+d];
+  g.add(new THREE.Mesh(stepped(edge,D,Y,1),std(0x1a1c22)));
+  const ids=[];cats.forEach((c,ci)=>{ids[ci]=[];const BN=c.blocks.length===2?['Left','Right']:['Left','Centre','Right'];BN.forEach((b,k)=>{ids[ci][k]=sections.length;
+    const r0=rowCat.indexOf(ci),r1=r0+c.rows-1;sections.push({label:c.n+' '+b[0],name:c.n+' · '+b+' · Rows '+letters(r0)+'–'+letters(r1),price:c.price,seats:[]})})});
+  const focus=new V3(0,5.4,-3),tk=takenFn(4,.42),steps=[];
+  for(let r=0;r<rowCat.length;r++){const c=cats[rowCat[r]],z=z0+(D[r]+D[r+1])/2+.08,aisle=SITE?1.6:1.3;
+    const total=c.blocks.reduce((a,b)=>a+b,0)*c.sp+aisle*2;let x=-total/2,num=0;
+    c.blocks.forEach((nb,k)=>{for(let j=0;j<nb;j++){const sx=x+(j+.5)*c.sp;num++;
+        addSeat(seats,sections,ids[rowCat[r]][k],{p:new V3(sx,Y[r],z),yaw:Math.atan2(focus.x-sx,focus.z-z),row:r,rowL:letters(r),num,
+          sc:c.sc,sx:c.sx,sz:c.sz,gr:r,gc:num-1,base:col(c.col).multiplyScalar(.85+hash(r,j+k*20)*.25),taken:SITE?CONF.sold.has(r*12+num-1):tk(r,num+k*3)})}
+      x+=nb*c.sp;if(k<c.blocks.length-1){steps.push(x+aisle/2,Y[r]+.06,z0+D[r]+.15);x+=aisle}});
+  }
+  glowPts(g,steps,0xffb35c,.5);
+  // walls with acoustic panels + cove LEDs
+  const wm=std(0x14161c),pm=std(0x1c1f27,{roughness:1}),cove=new THREE.MeshBasicMaterial({color:col(0xb8324b)});
+  for(const s of[1,-1]){box(g,.4,11,32,s*14,5.5,11,wm);for(let i=0;i<7;i++){const z=-.5+i*4.3;box(g,.16,6,3.6,s*13.75,6.4,z,pm);box(g,.08,.06,3.6,s*13.7,3.3,z,cove)}}
+  box(g,28.4,11,.4,0,5.5,27.2,wm);box(g,3,1.2,.1,0,9,26.95,new THREE.MeshBasicMaterial({color:col(0xbfd8ff)}));
+  glowPts(g,[0,9,26.8],0xbfd8ff,6,.6);
+  finalize(seats,sections);
+  let fr=0;const C=new THREE.Color(),MT=EMBED&&CONF.t?[CONF.t.split(':')[0].toUpperCase(),'NOW SHOWING · '+(CONF.venue||'').toUpperCase()]:['NEON MONSOON','IN CINEMAS 19 DECEMBER'];
+  return{key:'movies',g,seats,sections,focus,eyeH:1.1,
+    ev:evOf({t:'Neon Monsoon',s:'Sat 19 Dec 2026 · 21:15 · Laser 4K · Hindi (UA)',venue:'Lumière Multiplex · Audi 3'}),
+    ov:{target:new V3(0,1.5,11),r:44,th:.62,ph:.82,rMin:16,rMax:90,phMin:.15,phMax:1.12},sv:{dist:9,h:3.6},
+    tick:(t)=>{const hue=(195+40*Math.sin(t*.3))/360;C.setHSL(hue,.6,.55);sl.color.copy(C);
+      if(fr++%2)return;const c=sc.userData.g,w=1024,h=428;
+      const gr=c.createLinearGradient(0,0,w,h);gr.addColorStop(0,`hsl(${195+35*Math.sin(t*.3)},70%,16%)`);gr.addColorStop(1,`hsl(${320+25*Math.sin(t*.22)},65%,24%)`);c.fillStyle=gr;c.fillRect(0,0,w,h);
+      for(let i=0;i<34;i++){const bw=18+hash(i,4)*40,bh=60+hash(i,5)*170,bx=i*31-10;c.fillStyle='#07060c';c.fillRect(bx,h-bh,bw,bh);
+        c.fillStyle='rgba(255,200,120,.55)';for(let k=0;k<6;k++)if(hash(i,k+Math.floor(t*.5))>.6)c.fillRect(bx+4+(k%2)*10,h-bh+12+k*18,5,7)}
+      c.strokeStyle='rgba(160,220,255,.35)';c.lineWidth=1.4;for(let i=0;i<90;i++){const x=(hash(i,7)*w+t*30)%w,y=(hash(i,8)*h+t*380*(.6+hash(i,9)))%h;c.beginPath();c.moveTo(x,y);c.lineTo(x-4,y+18);c.stroke()}
+      c.textAlign='center';c.fillStyle='#fff';c.shadowColor='#f84464';c.shadowBlur=30;fitText(c,MT[0],w/2,h/2+10,104,w*.88);
+      c.shadowBlur=0;c.fillStyle='rgba(255,255,255,.8)';fitText(c,MT[1],w/2,h/2+56,24,w*.8,600);sc.needsUpdate=true}};
+}
+
+const BUILD={movies:buildMovies,shows:buildShows,events:()=>buildEvents(),sports:()=>buildSports('football'),
+  cinema:buildMovies,theatre:buildShows,concert:()=>buildEvents(),cricket:()=>buildSports('cricket'),football:()=>buildSports('football'),kabaddi:()=>buildEvents('kabaddi'),badminton:()=>buildEvents('badminton')};
+
+/* =================================================================
+   State, camera, interaction
+   ================================================================= */
+let V=null,mesh=null;
+const st={mode:'overview',hoverSec:-1,sec:-1,hoverSeat:-1,seat:-1,ga:false};
+const basket=new Map();
+const ctl={target:new V3(),th:0,ph:1,r:100,lim:null};
+const look={eye:new V3(),yaw:0,pitch:0,by:0,bp:0};
+const lookAt=new V3();let tw=null,idle=0;
+
+function setOrbitFrom(p,t){const d=p.clone().sub(t);ctl.target.copy(t);ctl.r=d.length();ctl.ph=Math.acos(d.y/ctl.r);ctl.th=Math.atan2(d.x,d.z)}
+function orbitPos(o){const s=Math.sin(o.ph);return new V3(o.target.x+o.r*s*Math.sin(o.th),o.target.y+o.r*Math.cos(o.ph),o.target.z+o.r*s*Math.cos(o.th))}
+function flyTo(p1,t1,dur,arc,done){const p0=cam.position.clone(),c=p0.clone().lerp(p1,.5);c.y+=arc;tw={p0,p1,c,t0:lookAt.clone(),t1:t1.clone(),s:performance.now(),dur:dur*1000,done}}
+const ease=k=>k<.5?4*k*k*k:1-(-2*k+2)**3/2;
+
+function toOverview(fast){
+  const o=V.ov;st.mode='overview';st.sec=-1;st.seat=-1;st.hoverSeat=-1;st.ga=false;cam.fov=50;cam.updateProjectionMatrix();
+  const p=orbitPos(o);
+  const fin=()=>{Object.assign(ctl,{th:o.th,ph:o.ph,r:o.r});ctl.target.copy(o.target);ctl.lim={rMin:o.rMin,rMax:o.rMax,phMin:o.phMin,phMax:o.phMax,thC:0,thR:Infinity}};
+  if(fast){cam.position.copy(p);lookAt.copy(o.target);fin()}else flyTo(p,o.target,1.7,12,fin);
+  paint();ui();
+}
+function enterSection(k){
+  const S=V.sections[k];if(S.zone)return enterStanding(k);
+  st.mode='section';st.sec=k;st.seat=-1;st.hoverSeat=-1;st.ga=false;st.hoverSec=-1;tip(false);cam.fov=50;cam.updateProjectionMatrix();
+  const p=S.c.clone().addScaledVector(S.n,V.sv.dist).add(new V3(0,V.sv.h,0));
+  flyTo(p,S.c,1.6,Math.max(6,V.sv.dist*.8),()=>{setOrbitFrom(p,S.c);ctl.lim={rMin:ctl.r*.55,rMax:ctl.r*1.7,phMin:Math.max(.25,ctl.ph-.5),phMax:Math.min(1.55,ctl.ph+.35),thC:ctl.th,thR:.75}});
+  paint();ui();
+}
+function seatLook(eye){const d=V.focus.clone().sub(eye);look.by=Math.atan2(d.x,d.z);look.bp=Math.asin(d.y/d.length());look.yaw=0;look.pitch=0;look.eye.copy(eye)}
+function enterSeat(i){
+  const s=V.seats[i];st.mode='seat';st.sec=s.sec;st.seat=i;st.hoverSeat=-1;st.ga=false;tip(false);
+  const fwd=new V3(Math.sin(s.yaw),0,Math.cos(s.yaw));const eye=s.p.clone().add(new V3(0,V.eyeH*(s.sc||1),0)).addScaledVector(fwd,.12);
+  seatLook(eye);flyTo(eye,V.focus,1.9,2.5,null);paint();ui();
+}
+function enterStanding(k){
+  const S=V.sections[k],z=S.zone;st.mode='seat';st.sec=k;st.seat=-1;st.ga=true;st.hoverSec=-1;tip(false);
+  const eye=new V3((z.x0+z.x1)/2+1.5,(V.standEye||1.65),z.z1-2.2);seatLook(eye);flyTo(eye,V.focus,2,10,null);paint();ui();
+}
+function back(){
+  if(tw)return;
+  if(st.mode==='seat'){if(st.ga)toOverview();else enterSection(st.sec)}
+  else if(st.mode==='section')toOverview();
+}
+
+/* ---------- picking ---------- */
+const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
+function pick(e,secOnly){
+  ndc.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(ndc,cam);
+  const o=ray.ray.origin,d=ray.ray.direction,S=V.seats;let best=-1,score=1e9,bt=1e9;
+  const tol=st.mode==='overview'?.018:.0065,list=secOnly>=0?V.sections[secOnly].seats:null,n=list?list.length:S.length;
+  for(let q=0;q<n;q++){const i=list?list[q]:q,p=S[i].c,vx=p.x-o.x,vy=p.y-o.y,vz=p.z-o.z,t=vx*d.x+vy*d.y+vz*d.z;if(t<=0)continue;
+    const d2=vx*vx+vy*vy+vz*vz-t*t,th=Math.max(.3,t*tol);if(d2>th*th)continue;
+    const sc=st.mode==='overview'?t:Math.sqrt(d2)+t*.015;if(sc<score){score=sc;best=i;bt=t}}
+  let zone=-1;
+  if(st.mode==='overview')V.sections.forEach((Sx,k)=>{if(!Sx.zone)return;const z=Sx.zone,t=(z.y-o.y)/d.y;if(t<=0||t>bt)return;const x=o.x+d.x*t,zz=o.z+d.z*t;
+    if(x>z.x0&&x<z.x1&&zz>z.z0&&zz<z.z1){zone=k;bt=t}});
+  return zone>=0?{sec:zone,seat:-1}:best>=0?{sec:S[best].sec,seat:best}:{sec:-1,seat:-1};
+}
+
+/* ---------- colour state ---------- */
+const cAcc=col(0x3ddc97),cTaken=col(0x222831),cGold=col(0xf84464),cWhite=col(0xffffff),tmp=new THREE.Color();
+const bkey=i=>V.key+':'+i;
+function paint(){
+  if(!mesh)return;const S=V.seats,ca=mesh.ca.array,ga=mesh.ga.array;
+  for(let i=0;i<S.length;i++){const s=S[i];let c=s.base,g=0;
+    if(st.mode==='overview'){if(s.sec===st.hoverSec){c=cAcc;g=.45}}
+    else if(s.sec===st.sec){if(s.taken){c=cTaken}else{c=cAcc;g=.22}if(i===st.hoverSeat&&!s.taken){c=cWhite;g=.55}if(i===st.seat){c=cGold;g=.8}}
+    else c=tmp.copy(s.base).multiplyScalar(.32);
+    if(basket.has(bkey(i))){c=cGold;g=.6}
+    ca[i*3]=c.r;ca[i*3+1]=c.g;ca[i*3+2]=c.b;ga[i]=g}
+  mesh.ca.needsUpdate=mesh.ga.needsUpdate=true;
+  V.sections.forEach((Sx,k)=>{if(Sx.mesh){const on=(st.mode==='overview'&&st.hoverSec===k)||st.sec===k;Sx.mesh.material.emissive.copy(on?cAcc:col(0x0b2a24)).multiplyScalar(on?.5:1)}});
+}
+
+/* ---------- UI ---------- */
+const tipEl=$('#tip');
+function tip(on,S){if(!on){tipEl.classList.remove('on');return}
+  tipEl.querySelector('b').textContent=S.label;tipEl.querySelector('small').textContent=S.name;
+  tipEl.querySelector('span').innerHTML=S.zone?`<em>${S.free.toLocaleString('en-IN')}</em> of ${S.cap.toLocaleString('en-IN')} spots left · ${money(S.price)}`:`<em>${S.free}</em> seats from ${money(S.price)}`;
+  tipEl.classList.add('on');S._tip=true}
+function placeTip(){if(!tipEl.classList.contains('on')||st.hoverSec<0)return;const S=V.sections[st.hoverSec];
+  const p=S.c.clone().add(new V3(0,3,0)).project(cam);tipEl.style.left=((p.x+1)/2*innerWidth)+'px';tipEl.style.top=((1-p.y)/2*innerHeight-6)+'px'}
+function setText(id,html){$(id).innerHTML=html}
+function ui(){
+  const S=st.sec>=0?V.sections[st.sec]:null;
+  $('#evT').innerHTML='<i></i>'+V.ev.t;$('#evS').textContent=V.ev.s;
+  $('#back').hidden=st.mode==='overview';$('#back').textContent=st.mode==='seat'&&!st.ga?'‹ Back to section':'‹ All sections';
+  $('#legend').classList.toggle('on',st.mode==='section');$('#best').hidden=st.mode!=='section';
+  const go=$('#go');
+  if(st.mode==='overview'){
+    let free=0,min=1e9;V.sections.forEach(s=>{free+=s.free;min=Math.min(min,s.price)});
+    $('#bL').textContent=V.sections.length;setText('#bN','Sections · '+V.ev.venue);setText('#bS',`<em>${free.toLocaleString('en-IN')}</em> available from ${money(min)}`);
+    $('#hint').textContent=matchMedia('(hover:hover)').matches?'Drag to orbit · scroll to zoom · click a section':'Drag to orbit · tap a section';go.hidden=true;
+  }else if(st.mode==='section'){
+    $('#bL').textContent=S.label;setText('#bN',S.name);setText('#bS',`<em>${S.free}</em> of ${S.total} free · ${money(S.price)} each`);
+    $('#hint').textContent='Pick an available seat to see its view';go.hidden=true;
+  }else if(st.ga){
+    $('#bL').textContent='GA';setText('#bN',S.name);setText('#bS',`View from the pit · ${money(S.price)}`);$('#hint').textContent='Drag to look around · scroll to zoom';
+    const k=V.key+':ga',n=[...basket.keys()].filter(x=>x.startsWith(k)).length,left=CONF.qty-basket.size;go.hidden=false;
+    go.textContent=EMBED?(left>0?`Add ${left} standing ticket${left>1?'s':''} · ${money(S.price*left)}`:'Standing tickets added'):`Add standing ticket · ${money(S.price)}`+(n?` (${n})`:'');go.disabled=EMBED&&left<=0;
+  }else{
+    const s=V.seats[st.seat],inB=basket.has(bkey(st.seat));
+    $('#bL').textContent=s.rowL+s.num;setText('#bN',S.label+' · Row '+s.rowL+' · Seat '+s.num);setText('#bS',S.name);
+    $('#hint').textContent='This is your view · drag to look around · scroll to zoom';go.hidden=false;go.disabled=false;go.textContent=inB?(EMBED?'Remove this seat':'Remove from basket'):(EMBED?`Select this seat · ${money(s.price)}`:`Add to basket · ${money(s.price)}`);
+  }
+  if(EMBED)embedUI();
+  renderBasket();
+}
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2200)}
+function renderBasket(){
+  const items=[...basket.values()];$('#bkN').textContent=items.length;
+  const tot=items.reduce((a,b)=>a+b.price,0);$('#dTot').textContent=items.length?'Total '+money(tot):'Nothing here yet';$('#co').disabled=!items.length;
+  const ul=$('#dl');ul.innerHTML='';
+  [...basket.entries()].forEach(([k,it])=>{const li=document.createElement('li');const d=document.createElement('div');d.textContent=it.label;const sm=document.createElement('small');sm.textContent=it.event+' · '+money(it.price);d.appendChild(sm);
+    const b=document.createElement('button');b.textContent='×';b.setAttribute('aria-label','Remove');b.onclick=()=>{basket.delete(k);paint();ui()};li.append(d,b);ul.appendChild(li)});
+}
+$('#bk').onclick=()=>$('#drawer').classList.toggle('on');
+$('#co').onclick=()=>{toast('Demo checkout — connect your payment flow here');try{parent.postMessage({type:'seatscape-checkout',items:[...basket.values()]},'*')}catch(e){}};
+$('#back').onclick=back;
+$('#best').onclick=()=>{if(st.sec<0||tw)return;const S=V.sections[st.sec],free=i=>!V.seats[i].taken&&!basket.has(bkey(i));
+  const need=EMBED?Math.max(1,CONF.qty-basket.size):1;
+  // group seats by row, look for `need` neighbours side by side, closest to the section centre
+  const rows={};for(const i of S.seats){const s=V.seats[i];(rows[s.row]=rows[s.row]||[]).push(i)}
+  let best=null,bd=1e9;
+  for(const r in rows){const L=rows[r].sort((a,b)=>V.seats[a].num-V.seats[b].num);
+    for(let k=0;k+need<=L.length;k++){const run=L.slice(k,k+need);if(!run.every(free))continue;
+      if(V.seats[run[need-1]].num-V.seats[run[0]].num!==need-1)continue;
+      const mid=V.seats[run[need>>1]],d=mid.p.distanceTo(S.c)+mid.row*.12;if(d<bd){bd=d;best=run}}}
+  if(!best){toast(need>1?`No ${need} seats together here — try another section`:'This section is sold out');return}
+  if(EMBED){best.forEach(i=>addPick(i,true));paint();toast(need>1?`${need} seats together picked`:'Best seat picked')}
+  enterSeat(best[0])};
+function addPick(i,quiet){const s=V.seats[i],S=V.sections[s.sec];
+  basket.set(bkey(i),{label:`${S.label} · Row ${s.rowL} · Seat ${s.num}`,event:V.ev.t,price:s.price,section:S.label,sectionName:S.name,row:s.rowL,seat:s.num,r:s.gr,c:s.gc});
+  if(!quiet&&EMBED&&basket.size===CONF.qty)toast(`All ${CONF.qty} picked — tap Continue`)}
+function embedUI(){
+  try{parent.postMessage({type:'bms-pick',items:[...basket.values()]},'*')}catch(e){}
+  const c=$('#cont'),n=basket.size,need=CONF.qty,tot=[...basket.values()].reduce((a,b)=>a+b.price,0);
+  c.hidden=n===0;c.disabled=n!==need;c.textContent=n===need?`Continue · ${money(tot)}`:`${n}/${need} picked`;
+  const go=$('#go');go.className=n===need&&st.mode==='seat'&&!basket.has(bkey(st.seat))?'sec':'pri';if(n===need)c.className='pri';else c.className='sec';
+  if(n){const list=[...basket.values()].map(b=>b.section?b.section+'·'+b.row+b.seat:'Standing').join(', ');$('#hint').textContent=(n===need?'Your seats: ':`Picked ${n} of ${need}: `)+list}
+  else if(st.mode!=='seat')$('#hint').textContent=`Choose ${need} seat${need>1?'s':''} · `+$('#hint').textContent;
+}
+$('#cont').onclick=()=>{if(basket.size!==CONF.qty)return;const items=[...basket.values()];
+  try{parent.postMessage({type:'bms-seats',venue:V.key,event:V.ev.t,items,total:items.reduce((a,b)=>a+b.price,0)},'*')}catch(e){}};
+$('#go').onclick=()=>{
+  if(st.ga){const S=V.sections[st.sec];const add=EMBED?CONF.qty-basket.size:1;
+    for(let q=0;q<add;q++)basket.set(V.key+':ga:'+Date.now()+':'+q,{label:'Standing · '+S.label,event:V.ev.t,price:S.price,section:S.label,sectionName:S.name,row:'',seat:'',ga:true});
+    toast(add>1?add+' standing tickets added':'Standing ticket added');}
+  else{const i=st.seat,k=bkey(i),s=V.seats[i],S=V.sections[s.sec];
+    if(basket.has(k)){basket.delete(k);toast('Removed from basket')}
+    else if(EMBED&&basket.size>=CONF.qty){toast(`You've picked ${CONF.qty} — remove one to swap`);return}
+    else{addPick(i,true);toast(EMBED?(basket.size===CONF.qty?`All ${CONF.qty} picked — tap Continue`:`Row ${s.rowL}, seat ${s.num} selected · ${CONF.qty-basket.size} to go`):`Row ${s.rowL}, seat ${s.num} added`);
+      try{parent.postMessage({type:'seatscape-add',event:V.ev.t,section:S.label,row:s.rowL,seat:s.num,price:s.price},'*')}catch(e){}}}
+  paint();ui()};
+addEventListener('keydown',e=>{if(e.key==='Escape')back()});
+
+/* ---------- pointer ---------- */
+let drag=null;
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,m:0};cv.setPointerCapture(e.pointerId);idle=0;$('#drawer').classList.remove('on')});
+cv.addEventListener('pointermove',e=>{
+  if(!V)return;
+  if(drag){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.m+=Math.abs(dx)+Math.abs(dy);drag.x=e.clientX;drag.y=e.clientY;idle=0;if(tw||drag.m<4)return;
+    if(st.mode==='seat'){look.yaw=Math.max(-1.3,Math.min(1.3,look.yaw+dx*.004));look.pitch=Math.max(-.6,Math.min(.6,look.pitch+dy*.003))}
+    else{const L=ctl.lim;ctl.th=Math.max(L.thC-L.thR,Math.min(L.thC+L.thR,ctl.th-dx*.005));ctl.ph=Math.max(L.phMin,Math.min(L.phMax,ctl.ph-dy*.004))}
+    tip(false);return}
+  if(tw||e.pointerType==='touch'||st.mode==='seat')return;
+  const h=pick(e,-1);
+  if(st.mode==='overview'){if(h.sec!==st.hoverSec){st.hoverSec=h.sec;paint();h.sec>=0?tip(true,V.sections[h.sec]):tip(false)}cv.classList.toggle('pt',h.sec>=0)}
+  else{const hs=h.seat>=0&&V.seats[h.seat].sec===st.sec?h.seat:-1;if(hs!==st.hoverSeat){st.hoverSeat=hs;paint()}cv.classList.toggle('pt',h.seat>=0)}
+});
+cv.addEventListener('pointerup',e=>{const d=drag;drag=null;if(!d||d.m>=6||tw||!V)return;
+  const h=pick(e,-1);
+  if(st.mode==='overview'){if(h.sec>=0)enterSection(h.sec)}
+  else if(st.mode==='section'){if(h.seat<0)return;const s=V.seats[h.seat];
+    if(s.sec!==st.sec)enterSection(s.sec);else if(s.taken)toast('That seat is taken');else enterSeat(h.seat)}
+});
+cv.addEventListener('wheel',e=>{e.preventDefault();idle=0;if(tw)return;
+  if(st.mode==='seat'){cam.fov=Math.max(22,Math.min(70,cam.fov+e.deltaY*.03));cam.updateProjectionMatrix()}
+  else ctl.r=Math.max(ctl.lim.rMin,Math.min(ctl.lim.rMax,ctl.r*(1+e.deltaY*.0011)))},{passive:false});
+
+/* ---------- venue switching ---------- */
+function dispose(o){o.traverse(x=>{if(x.geometry)x.geometry.dispose();const m=x.material;if(m)(Array.isArray(m)?m:[m]).forEach(mm=>{if(mm.map&&mm.map!==glowTex)mm.map.dispose();mm.dispose()})})}
+let busy=false;
+function load(key){
+  if(busy||(V&&V.key===key))return;busy=true;
+  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===key));
+  $('#fade').classList.remove('off');tip(false);
+  setTimeout(()=>{
+    if(V){scene.remove(V.g);dispose(V.g)}
+    V=BUILD[key]();if(EMBED)embedPrep();mesh=seatMesh(V.seats);V.g.add(mesh.im);scene.add(V.g);
+    st.hoverSec=-1;tw=null;toOverview(true);
+    const o=V.ov;cam.position.copy(orbitPos(Object.assign({},o,{r:o.r*1.35,ph:o.ph*.8})));lookAt.copy(o.target);flyTo(orbitPos(o),o.target,2.2,0,()=>{});
+    if(!EMBED)try{if(location.hash!=='#'+key)history.replaceState(null,'','#'+key)}catch(e){}
+    requestAnimationFrame(()=>{$('#fade').classList.add('off');busy=false});
+  },V?420:0);
+}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>load(b.dataset.v));
+addEventListener('hashchange',()=>{if(EMBED)return;const k=location.hash.slice(1);if(BUILD[k])load(k)});
+/* embed: scale prices so the cheapest seat matches the listing's "from" price; restore preselected seats */
+function embedPrep(){
+  if(CONF.base&&CONF.v!=='cinema'){let min=1e9;V.sections.forEach(S=>{if(S.price)min=Math.min(min,S.price)});const k=CONF.base/min,rd=x=>Math.max(10,Math.round(x*k/10)*10);
+    V.sections.forEach(S=>{S.price=rd(S.price)});V.seats.forEach(s=>{s.price=V.sections[s.sec].price})}
+  if(CONF.v==='cinema')CONF.sel.forEach(rc=>{const[r,c]=rc.split('-').map(Number);const i=V.seats.findIndex(s=>s.gr===r&&s.gc===c);if(i>=0&&!V.seats[i].taken)addPick(i,true)});
+}
+
+/* ---------- loop ---------- */
+const clock=new THREE.Clock();
+function frame(){
+  requestAnimationFrame(frame);if(!V)return;
+  const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime;idle+=dt;
+  if(tw){let k=Math.min(1,(performance.now()-tw.s)/tw.dur),e=ease(k),u=1-e;
+    cam.position.set(u*u*tw.p0.x+2*u*e*tw.c.x+e*e*tw.p1.x,u*u*tw.p0.y+2*u*e*tw.c.y+e*e*tw.p1.y,u*u*tw.p0.z+2*u*e*tw.c.z+e*e*tw.p1.z);
+    lookAt.lerpVectors(tw.t0,tw.t1,e);if(k>=1){const d=tw.done;tw=null;if(d)d()}}
+  else if(st.mode==='seat'){cam.position.copy(look.eye);const y=look.by+look.yaw,p=look.bp+look.pitch;
+    lookAt.set(look.eye.x+Math.sin(y)*Math.cos(p)*10,look.eye.y+Math.sin(p)*10,look.eye.z+Math.cos(y)*Math.cos(p)*10)}
+  else{if(st.mode==='overview'&&idle>4&&!drag)ctl.th+=dt*.035;cam.position.copy(orbitPos(ctl));lookAt.copy(ctl.target)}
+  cam.lookAt(lookAt);V.tick&&V.tick(t,dt);placeTip();R.render(scene,cam);
+}
+window.seatview={enterSection,enterSeat,back,venue:()=>V};
+const start=()=>{const k=EMBED?CONF.v:location.hash.slice(1);load(BUILD[k]?k:'movies');frame()};
+Promise.race([document.fonts?document.fonts.load('800 40px "Bricolage Grotesque"'):Promise.resolve(),new Promise(r=>setTimeout(r,1500))]).then(start,start);
+}
+</script>
+</body>
+</html>
